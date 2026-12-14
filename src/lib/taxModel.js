@@ -12,8 +12,8 @@
  *
  * Validierung (scripts/00_reproduce_statistics.py): mit den Default-Parametern und der
  * ESTV-/FDK-Population (calculator_bins.json) ergibt dieses Modell das Referenz-Aufkommen
- * 75,9877 / 91,0920 / 91,4793 Mrd. CHF (2020/21/22) sowie die dynamische Projektion
- * (92,23 → 32,56 Mrd., bei Default-Rendite 7 %), beides exakt reproduzierbar.
+ * 100,9134 / 121,9094 / 124,0097 Mrd. CHF (2020/21/22) sowie die dynamische Projektion
+ * (125,00 → 35,84 Mrd., bei Default-Rendite 7 %), beides exakt reproduzierbar.
  */
 
 /** Kalibrierter Basis-Satz (Grenzsatz bei der Schwelle). */

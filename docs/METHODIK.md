@@ -85,20 +85,47 @@ P(X > x) = (x_min / x)^α   mit   x_min = 10 000 000
 Kleineres α = dickerer Tail = höhere Konzentration. Zwei voneinander unabhängige
 Schätzer für α:
 
-1. **Aus dem Klassenmittel** der offenen Klasse (Standard auf der Seite):
+1. **Aus dem Klassenmittel** der offenen Klasse, ungekappt:
    ```
-   α = m / (m − x_min)      mit   m = w₁₀ / n₁₀  (Mittelwert der > 10-Mio-Klasse)
+   α₀ = m / (m − x_min)      mit   m = w₁₀ / n₁₀  (Mittelwert der > 10-Mio-Klasse)
    ```
-   Für eine Pareto-Verteilung gilt `E[X | X>x_min] = α·x_min/(α−1)`, nach α aufgelöst.
+   Für eine Pareto-Verteilung ohne Obergrenze gilt `E[X | X>x_min] = α·x_min/(α−1)`,
+   nach α aufgelöst. Verwendet für die Gini-Zerlegung (Verfahren C), deren Formel eine
+   ungekappte Pareto-Verteilung voraussetzt.
+
+2. **Aus dem Klassenmittel, gemeinsam mit der Kappung bei `x_max`** (Rechner):
+   Der Rechner schneidet den Tail beim Maximalvermögen `x_max = x_min · N^(1/α)` ab
+   (erwartetes Maximum von N Pareto-Ziehungen). Wird α ungekappt geschätzt und danach
+   gekappt, fehlt das Vermögen oberhalb von `x_max`: 2022 wären das rund 8 % des
+   ESTV-Klassenvermögens (Mittel 37,5 statt 40,9 Mio.). Deshalb wird α im gekappten Modell
+   geschätzt (Momentenschätzer der abgeschnittenen Pareto-Verteilung, vgl. Aban, Meerschaert
+   & Panorska 2006): α wird per Bisektion so gelöst, dass der Mittelwert der auf
+   `[x_min, x_max(α)]` abgeschnittenen und normierten Verteilung
+   ```
+   E[X] = α·x_min/(α−1) · (1 − r^(α−1)) / (1 − r^α),    r = x_min / x_max = N^(−1/α)
+   ```
+   genau dem ESTV-Klassenmittel `m` entspricht. Damit stimmen **Anzahl und Vermögen** der
+   Klasse exakt mit der ESTV überein.
+
+3. **Log-Log-Regression** über die kumulierten Überschreitungswahrscheinlichkeiten an
+   den Klassengrenzen 1 / 2 / 3 / 5 / 10 Mio. (Steigung von `log P(X>x)` über `log x`).
+   Dient als Quervalidierung: 2022 ergibt sie α ≈ 1,26.
 
 2. **Log-Log-Regression** über die kumulierten Überschreitungswahrscheinlichkeiten an
    den Klassengrenzen 1 / 2 / 3 / 5 / 10 Mio. (Steigung von `log P(X>x)` über `log x`).
    Dient als Quervalidierung.
 
-Reproduziert (Klassenmittel): α = **1,3443 / 1,3313 / 1,3235** für 2020 / 2021 / 2022.
+Reproduziert für 2020 / 2021 / 2022:
 
-**Maximalvermögen `x_max`** wird aus dem Tail geschätzt (erwartetes Maximum von N
-Pareto-Ziehungen). Es begrenzt die Extrapolation nach oben (siehe Verfahren D).
+| | 2020 | 2021 | 2022 |
+|---|---|---|---|
+| α₀ ungekappt (Gini) | 1,3443 | 1,3313 | 1,3235 |
+| α gekappt (Rechner) | 1,3008 | 1,2872 | 1,2778 |
+| x_max (Rechner) | 23,29 Mrd. | 26,92 Mrd. | 27,69 Mrd. |
+
+Das gekappte α liegt nahe an der unabhängigen Log-Log-Regression (1,26). Das Aufkommen
+reagiert empfindlich auf α, weil ein grosser Teil davon von wenigen Milliardären stammt
+(siehe Abschnitt 10).
 
 ---
 
@@ -157,10 +184,12 @@ Bandgrenzen   eᵢ = LO · rⁱ            Bandmitte    midᵢ = √(eᵢ · e�
   Die gelösten `β ≈ 1,20–1,25` liegen nahe beim `α` des Tails, was die Pareto-Form
   bereits ab 5 Mio. bestätigt.
 
-- **> 10 Mio.** — Pareto-Tail (Verfahren B), **hart bei `x_max` gekappt**:
+- **> 10 Mio.**: Pareto-Tail (Verfahren B, gekapptes α), **auf `[10 Mio., x_max]`
+  abgeschnitten und normiert**, sodass alle N Personen im Tail liegen:
   ```
-  cnt[a,b] = N · ( (10 Mio./max(a, 10 Mio.))^α − (10 Mio./min(b, x_max))^α )
+  cnt[a,b] = N · ( (10 Mio./max(a, 10 Mio.))^α − (10 Mio./min(b, x_max))^α ) / (1 − 1/N)
   ```
+  (`(10 Mio./x_max)^α = 1/N` nach Definition von `x_max`.)
   mit `N` = ESTV-Anzahl > 10 Mio. **plus** `M` Pauschalbesteuerte (Annahme: sie folgen
   demselben Tail; siehe Abschnitt 7). Beispiel 2022: `N = 20 479 + 4 557 = 25 036`.
 
@@ -172,9 +201,9 @@ Jahresparameter (`src/data/calculator_params.json`):
 
 | Jahr | f (5–10 Mio.) | Ø 5–10 Mio. (CHF) | β | ESTV > 10 Mio. | M Pauschal | N (Tail) | α | x_max (CHF) |
 |---|---|---|---|---|---|---|---|---|
-| 2020 | 27 593 | 6 864 014 | 1,2471 | 19 436 | 4 557 | 23 993 | 1,3443 | 18,13 Mrd. |
-| 2021 | 29 797 | 6 870 613 | 1,2227 | 21 457 | 4 557 | 26 014 | 1,3313 | 20,72 Mrd. |
-| 2022 | 28 522 | 6 875 646 | 1,2041 | 20 479 | 4 557 | 25 036 | 1,3235 | 21,06 Mrd. |
+| 2020 | 27 593 | 6 864 014 | 1,2471 | 19 436 | 4 557 | 23 993 | 1,3008 | 23,29 Mrd. |
+| 2021 | 29 797 | 6 870 613 | 1,2227 | 21 457 | 4 557 | 26 014 | 1,2872 | 26,92 Mrd. |
+| 2022 | 28 522 | 6 875 646 | 1,2041 | 20 479 | 4 557 | 25 036 | 1,2778 | 27,69 Mrd. |
 
 ---
 
@@ -328,12 +357,12 @@ externen Zahl, sondern Schutz gegen Implementierungsfehler).
 |---|---|---|---|
 | Basis-Satz (Default) | 0,00257231435969 | 0,00257231435969 | Modell-Definition |
 | Cap-Grenze | 3 770 402 678,61 | 3 770 402 678,61 | Modell-Definition |
-| Aufkommen statisch 2020 | 75,9877 Mrd. | 75,9877 Mrd. | Modell-Referenz (Skript) |
-| Aufkommen statisch 2021 | 91,0920 Mrd. | 91,0920 Mrd. | Modell-Referenz (Skript) |
-| Aufkommen statisch 2022 | 91,4793 Mrd. | 91,4793 Mrd. | Modell-Referenz (Skript) |
-| Projektion 2022 → 2032 | 92,23 → 32,56 Mrd. | 92,23 → 32,56 Mrd. | Modell-Referenz (Skript, Default-Rendite 7 %) |
+| Aufkommen statisch 2020 | 100,9134 Mrd. | 100,9134 Mrd. | Modell-Referenz (Skript) |
+| Aufkommen statisch 2021 | 121,9094 Mrd. | 121,9094 Mrd. | Modell-Referenz (Skript) |
+| Aufkommen statisch 2022 | 124,0097 Mrd. | 124,0097 Mrd. | Modell-Referenz (Skript) |
+| Projektion 2022 → 2032 | 125,00 → 35,84 Mrd. | 125,00 → 35,84 Mrd. | Modell-Referenz (Skript, Default-Rendite 7 %) |
 | Bin-Besetzung (alle Jahre) | Abw. < 1e-6 Personen | `calculator_bins.json` | interne Konsistenz |
-| α Klassenmittel 2022 | 1,32352 | 1,32352 | `calculator_params.json` |
+| α Klassenmittel 2022 (ungekappt / gekappt) | 1,32352 / 1,27782 | 1,32352 / 1,27782 | `calculator_params.json` |
 | Median unbeschränkt 2022 | CHF 45 078 | — | eigene Rechnung |
 | **Gini «alle» 2015** | **0,8606** | **0,860** | **ESTV (offiziell, extern)** |
 
@@ -348,7 +377,10 @@ externen Zahl, sondern Schutz gegen Implementierungsfehler).
   gesetzte Annahmen, keine geschätzten Verhaltens-Elastizitäten. Der Rechner zeigt die
   Empfindlichkeit des Aufkommens, keine Einnahmeprognose.
 - **Pareto-Extrapolation** im > 1-Mrd-Bereich beruht auf sehr wenigen, hochsensiblen
-  Vermögen; `x_max` ist eine Schätzung.
+  Vermögen; `x_max` ist eine Schätzung. Weil der Default-Tarif ab 3,77 Mrd. den
+  Grenzsatz-Cap erreicht, hängt das Aufkommen stark von diesem Bereich ab: Der Wechsel vom
+  ungekappten zum gekappten α (1,3235 → 1,2778, 2022) verschiebt rund 86 Mrd. Vermögen
+  zurück in den Tail und hebt das statische Aufkommen 2022 von 91,5 auf 124,0 Mrd.
 - **WID/UBS vs. ESTV** messen Verschiedenes (Gesamt- vs. steuerbares Vermögen);
   Vergleiche sind indikativ, nicht zellengenau.
 

@@ -33,6 +33,7 @@ def load(name):
 
 DIST = load("estv_distribution.json")
 PARAMS = load("calculator_params.json")
+PAUSCHAL = load("pauschal.json")
 BINS_REF = load("calculator_bins.json")
 COHORTS = load("projektion_cohorts.json")
 
@@ -89,6 +90,7 @@ def population_bins(year):
     p = PARAMS["years"][str(year)]
     f, N, alpha, xmax = p["f5_10"], p["Ntail"], p["alpha"], p["xmax"]
     beta, _ = beta_5_10(year)
+    norm_t = 1 - (XMIN_TAIL / xmax) ** alpha
     # ESTV-Klassen 1–5 Mio. (mid = mittleres Vermögen 2022), wie im Rechner-Bin-Modell.
     low = []
     for lo, hi in ((1e6, 2e6), (2e6, 3e6), (3e6, 5e6)):
@@ -103,10 +105,10 @@ def population_bins(year):
         lo5, hi5 = max(a, 5e6), min(b, 1e7)
         if hi5 > lo5:
             cnt += f * _mass(beta, lo5, hi5) / _mass(beta, 5e6, 1e7)
-        # > 10 Mio.: Pareto P(X>x)=(10Mio/x)^alpha, N Personen, hart bei x_max gekappt.
+        # > 10 Mio.: auf [10 Mio., x_max] abgeschnittene Pareto, N Personen, normiert.
         loT, hiT = max(a, XMIN_TAIL), min(b, xmax)
         if hiT > loT:
-            cnt += N * ((XMIN_TAIL / loT) ** alpha - (XMIN_TAIL / hiT) ** alpha)
+            cnt += N * ((XMIN_TAIL / loT) ** alpha - (XMIN_TAIL / hiT) ** alpha) / norm_t
         out.append({"lo": a, "hi": b, "mid": math.sqrt(a * b), "cnt": cnt})
     return low + out
 
@@ -221,16 +223,31 @@ proj = {}
 for yr in range(2022, 2033):
     proj[yr] = sum(n[i] * tax(W[i]) for i in range(len(W))) / 1e9
     W = [max(0.0, W[i] * (1 + r) - tax(W[i])) for i in range(len(W))]
-check("Projektion 2022 (Einmaleffekt)", abs(proj[2022] - 92.23) < 5e-2, f"{proj[2022]:.3f} Mrd.")
-check("Projektion 2032 (tragbares Niveau)", abs(proj[2032] - 32.56) < 5e-2, f"{proj[2032]:.3f} Mrd.")
+check("Projektion 2022 (Einmaleffekt)", abs(proj[2022] - 125.00) < 5e-2, f"{proj[2022]:.3f} Mrd.")
+check("Projektion 2032 (tragbares Niveau)", abs(proj[2032] - 35.84) < 5e-2, f"{proj[2032]:.3f} Mrd.")
 
 print("\n== B. Pareto-Tail (> 10 Mio.) ==")
 for year in (2020, 2021, 2022):
     p = PARAMS["years"][str(year)]
-    m = p["mean10"]
-    alpha = m / (m - 1e7)
-    check(f"alpha {year} aus Klassenmittel", abs(alpha - p["alpha"]) < 1e-6,
-          f"alpha={alpha:.5f} (mean={m:,.0f})")
+    # Unabhängig aus ESTV: Klassenmittel m und N = ESTV > 10 Mio. + Pauschalbesteuerte.
+    f10 = _cls(DIST["unb_counts"], 1e7, None)[str(year)]
+    m = _cls(DIST["unb_wealth"], 1e7, None)[str(year)] / f10
+    N = f10 + PAUSCHAL["counts_ch"]["2018"]
+
+    def capped_mean(a):
+        # x_max = erwartetes Maximum von N Ziehungen; Mittel der normierten, gekappten Pareto.
+        r = N ** (-1 / a)
+        return a * 1e7 / (a - 1) * (1 - r ** (a - 1)) / (1 - r ** a)
+    lo, hi = 1 + 1e-9, 10.0
+    for _ in range(200):
+        a = 0.5 * (lo + hi)
+        lo, hi = (a, hi) if capped_mean(a) > m else (lo, a)
+    alpha = 0.5 * (lo + hi)
+    check(f"alpha {year} (gekappt, Klassenmittel exakt)", abs(alpha - p["alpha"]) < 1e-9,
+          f"alpha={alpha:.5f}, Mittel {capped_mean(alpha):,.0f} = ESTV {m:,.0f}; "
+          f"ungekappt wäre {m / (m - 1e7):.5f}")
+    check(f"x_max {year} = 10 Mio. · N^(1/alpha)", abs(1e7 * N ** (1 / alpha) / p["xmax"] - 1) < 1e-9,
+          f"{p['xmax'] / 1e9:.2f} Mrd.")
 
 print("\n== C. Kennzahlen aus klassierten Daten (unbeschränkt 2022) ==")
 k = kennzahlen(DIST["unb_counts"], DIST["unb_wealth"], 2022)

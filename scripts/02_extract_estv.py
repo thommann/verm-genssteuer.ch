@@ -217,6 +217,27 @@ def fit_trunc_pareto(mean, a, b):
     return 0.5 * (lo + hi)
 
 
+def tail_mean(alpha, xmax):
+    """Mittelwert der auf [XMIN, xmax] abgeschnittenen (normierten) Pareto-Verteilung."""
+    r = XMIN / xmax
+    return alpha * XMIN / (alpha - 1) * (1 - r ** (alpha - 1)) / (1 - r ** alpha)
+
+
+def fit_tail(mean, n):
+    """alpha und x_max gemeinsam: x_max = XMIN * n^(1/alpha) (erwartetes Maximum von n
+    Ziehungen) und Mittelwert der abgeschnittenen Pareto-Verteilung = ESTV-Klassenmittel.
+    Der Mittelwert faellt streng monoton in alpha (Bisektion)."""
+    lo, hi = 1.0 + 1e-9, 10.0
+    for _ in range(200):
+        a = 0.5 * (lo + hi)
+        if tail_mean(a, XMIN * n ** (1.0 / a)) > mean:
+            lo = a
+        else:
+            hi = a
+    a = 0.5 * (lo + hi)
+    return a, XMIN * n ** (1.0 / a)
+
+
 def year_params(dist, m_pauschal):
     """f, alpha, N_tail, x_max je Jahr, allein aus ESTV (unbeschraenkt) + FDK-M."""
     years = {}
@@ -228,23 +249,24 @@ def year_params(dist, m_pauschal):
         f10 = dist["unb_counts"][10]["values"][str(yr)]
         w10 = dist["unb_wealth"][10]["values"][str(yr)]
         mean10 = w10 / f10
-        alpha = mean10 / (mean10 - XMIN)          # Pareto aus Klassenmittel
+        alpha_untrunc = mean10 / (mean10 - XMIN)  # Pareto ohne Kappung (nur Referenz)
         ntail = f10 + m_pauschal                  # + Pauschalbesteuerte (FDK)
-        xmax = XMIN * ntail ** (1.0 / alpha)      # erwartetes Maximum von N Ziehungen
+        alpha, xmax = fit_tail(mean10, ntail)     # abgeschnittene Pareto, Klassenmittel exakt
         years[str(yr)] = {
             "f5_10": f5_10, "w5_10": w5_10, "mean5_10": mean5_10, "beta5_10": beta5_10,
             "f10": f10, "w10": w10, "mean10": mean10,
-            "alpha": alpha, "Ntail": ntail, "xmax": xmax,
+            "alpha": alpha, "alpha_untrunc": alpha_untrunc, "Ntail": ntail, "xmax": xmax,
         }
     return years
 
 
 def population(params_year, edges):
     """Personen je Bin: 5-10 Mio. abgeschnittene Pareto (Anzahl und Vermoegen der Klasse
-    exakt), > 10 Mio. Pareto-Tail, bei x_max gekappt."""
+    exakt), > 10 Mio. auf [10 Mio., x_max] abgeschnittene Pareto (Anzahl und Mittel exakt)."""
     f, beta, N, alpha, xmax = (params_year["f5_10"], params_year["beta5_10"],
                                params_year["Ntail"], params_year["alpha"], params_year["xmax"])
     norm5 = trunc_pareto_cdf_mass(beta, A5, A5, XMIN)
+    normT = 1 - (XMIN / xmax) ** alpha
     out = []
     for i in range(len(edges) - 1):
         a, b = edges[i], edges[i + 1]
@@ -254,7 +276,7 @@ def population(params_year, edges):
             cnt += f * trunc_pareto_cdf_mass(beta, A5, lo5, hi5) / norm5
         loT, hiT = max(a, XMIN), min(b, xmax)
         if hiT > loT:
-            cnt += N * ((XMIN / loT) ** alpha - (XMIN / hiT) ** alpha)
+            cnt += N * ((XMIN / loT) ** alpha - (XMIN / hiT) ** alpha) / normT
         out.append(cnt)
     return out
 
