@@ -62,10 +62,33 @@ def _cls(rows, lo, hi):
     raise KeyError((lo, hi))
 
 
+def _mass(beta, lo, hi):
+    """∫_lo^hi x^-(beta+1) dx, für x in Einheiten von 5 Mio."""
+    lo, hi = lo / 5e6, hi / 5e6
+    if abs(beta) < 1e-12:
+        return math.log(hi / lo)
+    return (lo ** -beta - hi ** -beta) / beta
+
+
+def beta_5_10(year):
+    """Pareto-Exponent der Klasse 5–10 Mio., unabhängig aus ESTV (Anzahl, Vermögen) gelöst:
+    Mittelwert der auf [5, 10] Mio. abgeschnittenen Pareto-Dichte = ESTV-Klassenmittel."""
+    m = _cls(DIST["unb_wealth"], 5e6, 1e7)[str(year)] / _cls(DIST["unb_counts"], 5e6, 1e7)[str(year)]
+    lo, hi = -20.0, 20.0
+    for _ in range(200):
+        b = 0.5 * (lo + hi)
+        if 5e6 * _mass(b - 1, 5e6, 1e7) / _mass(b, 5e6, 1e7) > m:
+            lo = b
+        else:
+            hi = b
+    return 0.5 * (lo + hi), m
+
+
 def population_bins(year):
     """Anzahl Personen je Bin: ESTV-Klassen 1–5 Mio. + (5–10 Mio. + Pareto-Tail)."""
     p = PARAMS["years"][str(year)]
     f, N, alpha, xmax = p["f5_10"], p["Ntail"], p["alpha"], p["xmax"]
+    beta, _ = beta_5_10(year)
     # ESTV-Klassen 1–5 Mio. (mid = mittleres Vermögen 2022), wie im Rechner-Bin-Modell.
     low = []
     for lo, hi in ((1e6, 2e6), (2e6, 3e6), (3e6, 5e6)):
@@ -76,10 +99,10 @@ def population_bins(year):
     for i in range(NB):
         a, b = EDGES[i], EDGES[i + 1]
         cnt = 0.0
-        # 5–10 Mio.: f Personen, gleichverteilt in der linearen Vermögensachse.
+        # 5–10 Mio.: f Personen, abgeschnittene Pareto-Dichte ~ x^-(beta+1) auf [5, 10] Mio.
         lo5, hi5 = max(a, 5e6), min(b, 1e7)
         if hi5 > lo5:
-            cnt += f * (hi5 - lo5) / 5e6
+            cnt += f * _mass(beta, lo5, hi5) / _mass(beta, 5e6, 1e7)
         # > 10 Mio.: Pareto P(X>x)=(10Mio/x)^alpha, N Personen, hart bei x_max gekappt.
         loT, hiT = max(a, XMIN_TAIL), min(b, xmax)
         if hiT > loT:
@@ -174,6 +197,13 @@ check("Basis-Satz kalibriert", abs(basis - 0.00257231435969066) < 1e-15,
       f"{basis:.14f}")
 check("Cap-Grenze", abs(wcap - 3770402678.60894) < 1e-3, f"{wcap:.2f} CHF")
 for year in (2020, 2021, 2022):
+    beta, m = beta_5_10(year)
+    fit_mean = 5e6 * _mass(beta - 1, 5e6, 1e7) / _mass(beta, 5e6, 1e7)
+    check(f"5–10 Mio. {year}: β == vorgerechnet", abs(beta - PARAMS["years"][str(year)]["beta5_10"]) < 1e-9,
+          f"β={beta:.4f}")
+    check(f"5–10 Mio. {year}: Klassenmittel exakt", abs(fit_mean - m) < 1e-3,
+          f"{fit_mean:,.0f} CHF (ESTV {m:,.0f}; Gleichverteilung wäre 7,5 Mio.)")
+for year in (2020, 2021, 2022):
     gen = population_bins(year)
     key = f"cnt{year}"
     bin_err = max(abs(gen[i]["cnt"] - BINS_REF[i][key]) for i in range(len(BINS_REF)))
@@ -191,8 +221,8 @@ proj = {}
 for yr in range(2022, 2033):
     proj[yr] = sum(n[i] * tax(W[i]) for i in range(len(W))) / 1e9
     W = [max(0.0, W[i] * (1 + r) - tax(W[i])) for i in range(len(W))]
-check("Projektion 2022 (Einmaleffekt)", abs(proj[2022] - 92.30) < 5e-2, f"{proj[2022]:.3f} Mrd.")
-check("Projektion 2032 (tragbares Niveau)", abs(proj[2032] - 32.79) < 5e-2, f"{proj[2032]:.3f} Mrd.")
+check("Projektion 2022 (Einmaleffekt)", abs(proj[2022] - 92.23) < 5e-2, f"{proj[2022]:.3f} Mrd.")
+check("Projektion 2032 (tragbares Niveau)", abs(proj[2032] - 32.56) < 5e-2, f"{proj[2032]:.3f} Mrd.")
 
 print("\n== B. Pareto-Tail (> 10 Mio.) ==")
 for year in (2020, 2021, 2022):

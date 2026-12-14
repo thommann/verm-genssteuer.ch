@@ -184,6 +184,37 @@ def kennzahlen(counts_rows, wealth_rows, years):
 # Rechner: Jahresparameter, Populationsmodell (Verfahren B/D), Tarif (Verfahren E)
 # ---------------------------------------------------------------------------
 XMIN = 1e7  # Untergrenze der offenen Top-Klasse
+A5 = 5e6    # Untergrenze der ESTV-Klasse 5-10 Mio.
+
+
+def trunc_pareto_cdf_mass(beta, a, lo, hi):
+    """Unnormierte Masse der Dichte x^-(beta+1) auf [lo, hi], skaliert mit a (t = x/a)."""
+    tl, th = lo / a, hi / a
+    if abs(beta) < 1e-12:
+        return math.log(th / tl)
+    return (tl ** -beta - th ** -beta) / beta
+
+
+def trunc_pareto_mean(beta, a, b):
+    """Mittelwert einer bei [a, b] abgeschnittenen Pareto-Verteilung, Dichte ~ x^-(beta+1)."""
+    mass = trunc_pareto_cdf_mass(beta, a, a, b)
+    # Integral von x * x^-(beta+1) = Masse mit Exponent beta-1, mal a.
+    return a * trunc_pareto_cdf_mass(beta - 1, a, a, b) / mass
+
+
+def fit_trunc_pareto(mean, a, b):
+    """beta so, dass der Mittelwert der abgeschnittenen Pareto-Verteilung = mean (Bisektion).
+    Der Mittelwert faellt streng monoton in beta; beta = -1 ist die Gleichverteilung."""
+    lo, hi = -20.0, 20.0
+    if not trunc_pareto_mean(hi, a, b) < mean < trunc_pareto_mean(lo, a, b):
+        raise SystemExit(f"Klassenmittel {mean} ausserhalb ({a}, {b})")
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if trunc_pareto_mean(mid, a, b) > mean:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
 
 
 def year_params(dist, m_pauschal):
@@ -191,6 +222,9 @@ def year_params(dist, m_pauschal):
     years = {}
     for yr in UNB_YEARS:
         f5_10 = dist["unb_counts"][9]["values"][str(yr)]
+        w5_10 = dist["unb_wealth"][9]["values"][str(yr)]
+        mean5_10 = w5_10 / f5_10
+        beta5_10 = fit_trunc_pareto(mean5_10, A5, XMIN)  # Klasse 5-10 Mio. (Verfahren D)
         f10 = dist["unb_counts"][10]["values"][str(yr)]
         w10 = dist["unb_wealth"][10]["values"][str(yr)]
         mean10 = w10 / f10
@@ -198,23 +232,26 @@ def year_params(dist, m_pauschal):
         ntail = f10 + m_pauschal                  # + Pauschalbesteuerte (FDK)
         xmax = XMIN * ntail ** (1.0 / alpha)      # erwartetes Maximum von N Ziehungen
         years[str(yr)] = {
-            "f5_10": f5_10, "f10": f10, "w10": w10, "mean10": mean10,
+            "f5_10": f5_10, "w5_10": w5_10, "mean5_10": mean5_10, "beta5_10": beta5_10,
+            "f10": f10, "w10": w10, "mean10": mean10,
             "alpha": alpha, "Ntail": ntail, "xmax": xmax,
         }
     return years
 
 
 def population(params_year, edges):
-    """Personen je Bin: 5-10 Mio. gleichverteilt + >10 Mio. Pareto, bei x_max gekappt."""
-    f, N, alpha, xmax = (params_year["f5_10"], params_year["Ntail"],
-                         params_year["alpha"], params_year["xmax"])
+    """Personen je Bin: 5-10 Mio. abgeschnittene Pareto (Anzahl und Vermoegen der Klasse
+    exakt), > 10 Mio. Pareto-Tail, bei x_max gekappt."""
+    f, beta, N, alpha, xmax = (params_year["f5_10"], params_year["beta5_10"],
+                               params_year["Ntail"], params_year["alpha"], params_year["xmax"])
+    norm5 = trunc_pareto_cdf_mass(beta, A5, A5, XMIN)
     out = []
     for i in range(len(edges) - 1):
         a, b = edges[i], edges[i + 1]
         cnt = 0.0
-        lo5, hi5 = max(a, 5e6), min(b, 1e7)
+        lo5, hi5 = max(a, A5), min(b, XMIN)
         if hi5 > lo5:
-            cnt += f * (hi5 - lo5) / 5e6
+            cnt += f * trunc_pareto_cdf_mass(beta, A5, lo5, hi5) / norm5
         loT, hiT = max(a, XMIN), min(b, xmax)
         if hiT > loT:
             cnt += N * ((XMIN / loT) ** alpha - (XMIN / hiT) ** alpha)
@@ -265,7 +302,7 @@ def build_calculator(dist, m_pauschal):
     basis = 0.02 * 1e8 * (EXP + 1) / (S * ((1e8 / S) ** (EXP + 1) - 1))
     defaults = {
         "schwelle": S, "exponent": EXP, "cap": CAP, "basis": basis,
-        "mPauschal": m_pauschal, "rendite": 0.05,
+        "mPauschal": m_pauschal, "rendite": 0.07,
     }
     years = year_params(dist, m_pauschal)
 

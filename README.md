@@ -145,8 +145,8 @@ ist über [`data/CHECKSUMS.txt`](data/CHECKSUMS.txt) belegt.
 `src/lib/taxModel.js` und das Prüfskript teilen sich dieselben Formeln. Mit den
 Default-Parametern ergibt das Modell das Referenz-Aufkommen reproduzierbar:
 
-- Statisches Aufkommen: **76,0512 / 91,1598 / 91,5437 Mrd. CHF** (2020/21/22)
-- Dynamische Projektion: **92,30 → 23,87 Mrd. CHF** (2022 → 2032)
+- Statisches Aufkommen: **75,9877 / 91,0920 / 91,4793 Mrd. CHF** (2020/21/22)
+- Dynamische Projektion: **92,23 → 32,56 Mrd. CHF** (2022 → 2032, Default-Rendite 7 %)
 - Kalibrierter Basis-Satz `0,00257231`, Cap-Grenze bei `3 770 402 679 CHF`
 
 ## Quellen

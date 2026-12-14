@@ -144,11 +144,18 @@ Bandgrenzen   eᵢ = LO · rⁱ            Bandmitte    midᵢ = √(eᵢ · e�
 
 **Besetzung je Bin** (Personen), aus den ESTV-Jahresparametern:
 
-- **5 – 10 Mio.** — `f` Personen (ESTV-Anzahl der 5–10-Mio-Klasse), **gleichverteilt in
-  der linearen Vermögensachse**:
+- **5 – 10 Mio.**: `f` Personen (ESTV-Anzahl der 5–10-Mio-Klasse), verteilt nach einer
+  **auf [5, 10] Mio. abgeschnittenen Pareto-Dichte** `g(x) ∝ x^-(β+1)`:
   ```
-  cnt[a,b] = f · (min(b, 10 Mio.) − a) / 5 000 000          für a < 10 Mio.
+  cnt[a,b] = f · (a'^-β − b'^-β) / (5 Mio.^-β − 10 Mio.^-β)     a' = max(a, 5 Mio.), b' = min(b, 10 Mio.)
   ```
+  Der Exponent `β` wird je Jahr so gelöst (Bisektion), dass der Mittelwert der Dichte genau
+  dem ESTV-Klassenmittel `w₅₋₁₀ / f` entspricht. Damit stimmen **Anzahl und Vermögen** der
+  Klasse mit der ESTV überein, analog zum Klassenmittel-Schätzer des Tails (Verfahren B).
+  `β = −1` wäre die Gleichverteilung; sie ergäbe ein Klassenmittel von 7,5 Mio. statt der
+  beobachteten 6,86–6,88 Mio. und überschätzte Vermögen und Aufkommen dieser Klasse.
+  Die gelösten `β ≈ 1,20–1,25` liegen nahe beim `α` des Tails, was die Pareto-Form
+  bereits ab 5 Mio. bestätigt.
 
 - **> 10 Mio.** — Pareto-Tail (Verfahren B), **hart bei `x_max` gekappt**:
   ```
@@ -163,11 +170,11 @@ Genau diese Konstruktion erzeugt `scripts/02_extract_estv.py` als `calculator_bi
 
 Jahresparameter (`src/data/calculator_params.json`):
 
-| Jahr | f (5–10 Mio.) | ESTV > 10 Mio. | M Pauschal | N (Tail) | α | x_max (CHF) |
-|---|---|---|---|---|---|---|
-| 2020 | 27 593 | 19 436 | 4 557 | 23 993 | 1,3443 | 18,13 Mrd. |
-| 2021 | 29 797 | 21 457 | 4 557 | 26 014 | 1,3313 | 20,72 Mrd. |
-| 2022 | 28 522 | 20 479 | 4 557 | 25 036 | 1,3235 | 21,06 Mrd. |
+| Jahr | f (5–10 Mio.) | Ø 5–10 Mio. (CHF) | β | ESTV > 10 Mio. | M Pauschal | N (Tail) | α | x_max (CHF) |
+|---|---|---|---|---|---|---|---|---|
+| 2020 | 27 593 | 6 864 014 | 1,2471 | 19 436 | 4 557 | 23 993 | 1,3443 | 18,13 Mrd. |
+| 2021 | 29 797 | 6 870 613 | 1,2227 | 21 457 | 4 557 | 26 014 | 1,3313 | 20,72 Mrd. |
+| 2022 | 28 522 | 6 875 646 | 1,2041 | 20 479 | 4 557 | 25 036 | 1,3235 | 21,06 Mrd. |
 
 ---
 
@@ -321,10 +328,10 @@ externen Zahl, sondern Schutz gegen Implementierungsfehler).
 |---|---|---|---|
 | Basis-Satz (Default) | 0,00257231435969 | 0,00257231435969 | Modell-Definition |
 | Cap-Grenze | 3 770 402 678,61 | 3 770 402 678,61 | Modell-Definition |
-| Aufkommen statisch 2020 | 76,0512 Mrd. | 76,0512 Mrd. | Modell-Referenz (Skript) |
-| Aufkommen statisch 2021 | 91,1598 Mrd. | 91,1598 Mrd. | Modell-Referenz (Skript) |
-| Aufkommen statisch 2022 | 91,5437 Mrd. | 91,5437 Mrd. | Modell-Referenz (Skript) |
-| Projektion 2022 → 2032 | 92,30 → 32,79 Mrd. | 92,30 → 32,79 Mrd. | Modell-Referenz (Skript, Default-Rendite 7 %) |
+| Aufkommen statisch 2020 | 75,9877 Mrd. | 75,9877 Mrd. | Modell-Referenz (Skript) |
+| Aufkommen statisch 2021 | 91,0920 Mrd. | 91,0920 Mrd. | Modell-Referenz (Skript) |
+| Aufkommen statisch 2022 | 91,4793 Mrd. | 91,4793 Mrd. | Modell-Referenz (Skript) |
+| Projektion 2022 → 2032 | 92,23 → 32,56 Mrd. | 92,23 → 32,56 Mrd. | Modell-Referenz (Skript, Default-Rendite 7 %) |
 | Bin-Besetzung (alle Jahre) | Abw. < 1e-6 Personen | `calculator_bins.json` | interne Konsistenz |
 | α Klassenmittel 2022 | 1,32352 | 1,32352 | `calculator_params.json` |
 | Median unbeschränkt 2022 | CHF 45 078 | — | eigene Rechnung |
